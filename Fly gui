@@ -1,0 +1,344 @@
+-- FlyGui.lua
+-- Nút tròn mèo chỉ ẩn/hiện menu, không tắt bay
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local flying = false
+local speed = 50
+local maxSpeed = 500
+local bodyGyro = nil
+local bodyVelocity = nil
+local connection = nil
+local panelOpen = true
+
+-- ==================== GUI ====================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "FlyGui"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- ===== NÚT TRÒN MÈO NỔI (mép phải) =====
+local catBtn = Instance.new("ImageButton")
+catBtn.Name = "CatButton"
+catBtn.Size = UDim2.new(0, 60, 0, 60)
+catBtn.Position = UDim2.new(1, -75, 0.5, -30)
+catBtn.BackgroundColor3 = Color3.fromRGB(255, 182, 193)
+catBtn.BorderSizePixel = 0
+catBtn.Image = ""
+catBtn.Parent = screenGui
+
+local catCorner = Instance.new("UICorner")
+catCorner.CornerRadius = UDim.new(1, 0)
+catCorner.Parent = catBtn
+
+local catStroke = Instance.new("UIStroke")
+catStroke.Color = Color3.fromRGB(255, 105, 180)
+catStroke.Thickness = 3
+catStroke.Parent = catBtn
+
+local catFace = Instance.new("TextLabel")
+catFace.Size = UDim2.new(1, 0, 1, 0)
+catFace.BackgroundTransparency = 1
+catFace.Text = "🐱"
+catFace.TextSize = 32
+catFace.Font = Enum.Font.GothamBold
+catFace.Parent = catBtn
+
+-- Hiệu ứng nổi
+local catFloat = TweenService:Create(catBtn, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+	Position = UDim2.new(1, -75, 0.5, -38)
+})
+catFloat:Play()
+
+-- ===== PANEL CHÍNH =====
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.new(0, 250, 0, 145)
+main.Position = UDim2.new(0.5, -125, 0.5, -72)
+main.BackgroundColor3 = Color3.fromRGB(255, 240, 250)
+main.BorderSizePixel = 0
+main.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 18)
+mainCorner.Parent = main
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(255, 105, 180)
+mainStroke.Thickness = 3
+mainStroke.Parent = main
+
+local flyBtn = Instance.new("TextButton")
+flyBtn.Name = "FlyButton"
+flyBtn.Size = UDim2.new(1, -28, 0, 48)
+flyBtn.Position = UDim2.new(0, 14, 0, 14)
+flyBtn.BackgroundColor3 = Color3.fromRGB(255, 105, 180)
+flyBtn.Text = "✨ BẬT BAY ✨"
+flyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+flyBtn.Font = Enum.Font.GothamBold
+flyBtn.TextSize = 20
+flyBtn.AutoButtonColor = false
+flyBtn.Parent = main
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 14)
+btnCorner.Parent = flyBtn
+
+local btnStroke = Instance.new("UIStroke")
+btnStroke.Color = Color3.fromRGB(255, 182, 193)
+btnStroke.Thickness = 2
+btnStroke.Parent = flyBtn
+
+flyBtn.MouseEnter:Connect(function()
+	TweenService:Create(flyBtn, TweenInfo.new(0.15), {
+		BackgroundColor3 = Color3.fromRGB(255, 130, 200)
+	}):Play()
+end)
+
+flyBtn.MouseLeave:Connect(function()
+	if flying then
+		TweenService:Create(flyBtn, TweenInfo.new(0.15), {
+			BackgroundColor3 = Color3.fromRGB(220, 60, 100)
+		}):Play()
+	else
+		TweenService:Create(flyBtn, TweenInfo.new(0.15), {
+			BackgroundColor3 = Color3.fromRGB(255, 105, 180)
+		}):Play()
+	end
+end)
+
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(1, -28, 0, 22)
+speedLabel.Position = UDim2.new(0, 14, 0, 70)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text = "Tốc độ: 50"
+speedLabel.TextColor3 = Color3.fromRGB(180, 60, 120)
+speedLabel.Font = Enum.Font.GothamBold
+speedLabel.TextSize = 15
+speedLabel.TextXAlignment = Enum.TextXAlignment.Left
+speedLabel.Parent = main
+
+local barBg = Instance.new("Frame")
+barBg.Size = UDim2.new(1, -28, 0, 20)
+barBg.Position = UDim2.new(0, 14, 0, 100)
+barBg.BackgroundColor3 = Color3.fromRGB(255, 200, 230)
+barBg.BorderSizePixel = 0
+barBg.Parent = main
+
+local barCorner = Instance.new("UICorner")
+barCorner.CornerRadius = UDim.new(0, 10)
+barCorner.Parent = barBg
+
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.new(speed / maxSpeed, 0, 1, 0)
+barFill.BackgroundColor3 = Color3.fromRGB(255, 105, 180)
+barFill.BorderSizePixel = 0
+barFill.Parent = barBg
+
+local fillCorner = Instance.new("UICorner")
+fillCorner.CornerRadius = UDim.new(0, 10)
+fillCorner.Parent = barFill
+
+local knob = Instance.new("Frame")
+knob.Size = UDim2.new(0, 24, 0, 24)
+knob.Position = UDim2.new(speed / maxSpeed, -12, 0.5, -12)
+knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+knob.BorderSizePixel = 0
+knob.Parent = barBg
+
+local knobCorner = Instance.new("UICorner")
+knobCorner.CornerRadius = UDim.new(1, 0)
+knobCorner.Parent = knob
+
+local knobStroke = Instance.new("UIStroke")
+knobStroke.Color = Color3.fromRGB(255, 105, 180)
+knobStroke.Thickness = 2
+knobStroke.Parent = knob
+
+-- ==================== SLIDER ====================
+local dragging = false
+
+local function updateSpeed(x)
+	local absPos = barBg.AbsolutePosition.X
+	local absSize = barBg.AbsoluteSize.X
+	local percent = math.clamp((x - absPos) / absSize, 0, 1)
+	speed = math.max(1, math.floor(percent * maxSpeed))
+
+	barFill.Size = UDim2.new(percent, 0, 1, 0)
+	knob.Position = UDim2.new(percent, -12, 0.5, -12)
+	speedLabel.Text = "Tốc độ: " .. tostring(speed)
+end
+
+barBg.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		updateSpeed(input.Position.X)
+	end
+end)
+
+knob.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		updateSpeed(input.Position.X)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+-- ==================== LOGIC BAY ====================
+local function getCharacter()
+	local char = player.Character
+	if not char then return nil, nil, nil end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	return char, root, humanoid
+end
+
+local function startFly()
+	local char, root, humanoid = getCharacter()
+	if not root or not humanoid then return end
+
+	if bodyVelocity then bodyVelocity:Destroy() end
+	if bodyGyro then bodyGyro:Destroy() end
+
+	humanoid.PlatformStand = true
+
+	bodyVelocity = Instance.new("BodyVelocity")
+	bodyVelocity.Name = "FlyBV"
+	bodyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+	bodyVelocity.Velocity = Vector3.zero
+	bodyVelocity.Parent = root
+
+	bodyGyro = Instance.new("BodyGyro")
+	bodyGyro.Name = "FlyBG"
+	bodyGyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+	bodyGyro.P = 10000
+	bodyGyro.D = 500
+	bodyGyro.CFrame = root.CFrame
+	bodyGyro.Parent = root
+
+	connection = RunService.RenderStepped:Connect(function()
+		if not flying then return end
+
+		local _, rootPart, hum = getCharacter()
+		if not rootPart or not hum or not bodyVelocity or not bodyGyro then return end
+
+		local look = camera.CFrame.LookVector
+		local right = camera.CFrame.RightVector
+		local move = Vector3.zero
+		local moving = false
+
+		-- PC
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+			move = move + look
+			moving = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+			move = move - look
+			moving = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+			move = move - right
+			moving = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+			move = move + right
+			moving = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+			move = move + Vector3.new(0, 1, 0)
+			moving = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.C) then
+			move = move + Vector3.new(0, -1, 0)
+			moving = true
+		end
+
+		-- Mobile
+		if UserInputService.TouchEnabled then
+			local md = hum.MoveDirection
+			if md.Magnitude > 0.05 then
+				moving = true
+				move = look
+			end
+		end
+
+		if moving and move.Magnitude > 0.01 then
+			bodyVelocity.Velocity = move.Unit * speed
+		else
+			bodyVelocity.Velocity = Vector3.zero
+		end
+
+		bodyGyro.CFrame = CFrame.lookAt(rootPart.Position, rootPart.Position + look)
+	end)
+end
+
+local function stopFly()
+	flying = false
+
+	if connection then
+		connection:Disconnect()
+		connection = nil
+	end
+	if bodyVelocity then
+		bodyVelocity:Destroy()
+		bodyVelocity = nil
+	end
+	if bodyGyro then
+		bodyGyro:Destroy()
+		bodyGyro = nil
+	end
+
+	local _, _, humanoid = getCharacter()
+	if humanoid then
+		humanoid.PlatformStand = false
+	end
+end
+
+-- Nút Bật/Tắt Bay
+flyBtn.MouseButton1Click:Connect(function()
+	flying = not flying
+
+	if flying then
+		flyBtn.Text = "✨ TẮT BAY ✨"
+		flyBtn.BackgroundColor3 = Color3.fromRGB(220, 60, 100)
+		startFly()
+	else
+		flyBtn.Text = "✨ BẬT BAY ✨"
+		flyBtn.BackgroundColor3 = Color3.fromRGB(255, 105, 180)
+		stopFly()
+	end
+end)
+
+-- Nút mèo CHỈ ẩn/hiện menu (không tắt bay)
+catBtn.MouseButton1Click:Connect(function()
+	panelOpen = not panelOpen
+	main.Visible = panelOpen
+end)
+
+player.CharacterAdded:Connect(function()
+	if flying then
+		stopFly()
+		flyBtn.Text = "✨ BẬT BAY ✨"
+		flyBtn.BackgroundColor3 = Color3.fromRGB(255, 105, 180)
+	end
+end)
+
+print("FlyGui sẵn sàng - Nút mèo chỉ ẩn/hiện menu")
